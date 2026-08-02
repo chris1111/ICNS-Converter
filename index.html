@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Image to ICNS Converter</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+/* Copyright © 2026 chris1111 , All Rights Reserved. */
+:root {
+    --bg: #08080c;
+    --fg: #e8e6e3;
+    --muted: #6b6878;
+    --accent: #d4943a;
+    --accent-light: #f0b960;
+    --card: #111118;
+    --card-hover: #18181f;
+    --border: #23232e;
+    --surface: #0e0e14;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    min-height: 100vh;
+    overflow-x: hidden;
+}
+.mono { font-family: 'JetBrains Mono', monospace; }
+
+.bg-glow {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 0; overflow: hidden;
+}
+.bg-glow::before {
+    content: ''; position: absolute;
+    top: -30%; left: -10%; width: 50%; height: 60%;
+    background: radial-gradient(ellipse, rgba(212,148,58,0.06) 0%, transparent 70%);
+    animation: drift1 18s ease-in-out infinite;
+}
+.bg-glow::after {
+    content: ''; position: absolute;
+    bottom: -20%; right: -10%; width: 45%; height: 55%;
+    background: radial-gradient(ellipse, rgba(212,148,58,0.04) 0%, transparent 70%);
+    animation: drift2 22s ease-in-out infinite;
+}
+@keyframes drift1 {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(8%, 12%) scale(1.15); }
+}
+@keyframes drift2 {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(-10%, -8%) scale(1.1); }
+}
+
+.noise-overlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 1; opacity: 0.025;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 200px 200px;
+}
+
+.drop-zone {
+    border: 2px dashed var(--border);
+    border-radius: 16px;
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative; overflow: hidden;
+    cursor: pointer;
+}
+.drop-zone::before {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(circle at 50% 50%, rgba(212,148,58,0.03) 0%, transparent 70%);
+    opacity: 0; transition: opacity 0.35s;
+}
+.drop-zone:hover, .drop-zone.drag-over {
+    border-color: var(--accent);
+    background: rgba(212,148,58,0.02);
+}
+.drop-zone:hover::before, .drop-zone.drag-over::before { opacity: 1; }
+.drop-zone.drag-over { transform: scale(1.005); }
+.drop-zone.has-image { border-style: solid; border-color: var(--border); }
+
+.size-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    cursor: default;
+}
+.size-card:hover {
+    background: var(--card-hover);
+    border-color: rgba(212,148,58,0.2);
+    transform: translateY(-2px);
+}
+.size-card .preview-canvas {
+    border-radius: 6px;
+    background: repeating-conic-gradient(#1a1a22 0% 25%, #14141c 0% 50%) 0 0 / 8px 8px;
+    image-rendering: -webkit-optimize-contrast;
+    image-rendering: pixelated;
+}
+
+.btn-primary {
+    background: linear-gradient(135deg, var(--accent) 0%, #c07820 100%);
+    color: #0a0a0f;
+    font-weight: 700;
+    border: none; border-radius: 12px;
+    padding: 14px 32px;
+    font-size: 15px;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative; overflow: hidden;
+    letter-spacing: 0.02em;
+}
+.btn-primary::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(135deg, transparent 0%, rgba(255,255,255,0.15) 100%);
+    opacity: 0; transition: opacity 0.3s;
+}
+.btn-primary:hover::after { opacity: 1; }
+.btn-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 30px rgba(212,148,58,0.25); }
+.btn-primary:active { transform: translateY(0); }
+.btn-primary:disabled {
+    opacity: 0.3; cursor: not-allowed; transform: none !important;
+    box-shadow: none !important;
+}
+
+.btn-secondary {
+    background: var(--card);
+    color: var(--fg);
+    font-weight: 600;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 28px;
+    font-size: 15px;
+    cursor: pointer;
+    transition: all 0.25s;
+}
+.btn-secondary:hover { background: var(--card-hover); border-color: rgba(212,148,58,0.3); }
+
+.toast-container {
+    position: fixed; top: 24px; right: 24px; z-index: 1000;
+    display: flex; flex-direction: column; gap: 10px;
+}
+.toast {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 20px;
+    font-size: 14px;
+    display: flex; align-items: center; gap: 10px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+    transform: translateX(120%);
+    transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    max-width: 400px;
+}
+.toast.show { transform: translateX(0); }
+.toast.error { border-color: rgba(239,68,68,0.3); }
+.toast.error .toast-icon { color: #ef4444; }
+.toast.success { border-color: rgba(34,197,94,0.3); }
+.toast.success .toast-icon { color: #22c55e; }
+
+.progress-bar {
+    height: 3px; background: var(--border); border-radius: 3px;
+    overflow: hidden; margin-top: 12px;
+}
+.progress-bar .fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--accent), var(--accent-light));
+    border-radius: 3px;
+    transition: width 0.3s ease;
+}
+
+.reveal {
+    opacity: 0; transform: translateY(20px);
+    transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.reveal.visible { opacity: 1; transform: translateY(0); }
+
+.info-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(212,148,58,0.08);
+    border: 1px solid rgba(212,148,58,0.15);
+    border-radius: 8px;
+    padding: 5px 12px;
+    font-size: 12px; color: var(--accent-light);
+}
+
+.particle {
+    position: fixed; pointer-events: none; z-index: 0;
+    width: 2px; height: 2px;
+    background: var(--accent);
+    border-radius: 50%;
+    opacity: 0;
+    animation: particleFloat linear infinite;
+}
+@keyframes particleFloat {
+    0% { opacity: 0; transform: translateY(0) scale(0); }
+    10% { opacity: 0.4; transform: scale(1); }
+    90% { opacity: 0.1; }
+    100% { opacity: 0; transform: translateY(-100vh) scale(0.5); }
+}
+
+.step-indicator {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 14px; border-radius: 10px;
+    background: rgba(255,255,255,0.02);
+    border: 1px solid var(--border);
+    font-size: 13px; color: var(--muted);
+    transition: all 0.3s;
+}
+.step-indicator.active {
+    background: rgba(212,148,58,0.1);
+    border-color: rgba(212,148,58,0.25);
+    color: var(--accent-light);
+}
+.step-indicator.done {
+    background: rgba(34,197,94,0.06);
+    border-color: rgba(34,197,94,0.15);
+    color: #22c55e;
+}
+
+/* Debug panel */
+.debug-panel {
+    background: #0c0c10;
+    border: 1px solid #1a1a24;
+    border-radius: 10px;
+    padding: 14px 18px;
+    font-size: 12px;
+    max-height: 200px;
+    overflow-y: auto;
+    word-break: break-all;
+    line-height: 1.6;
+}
+.debug-panel .log-line { color: #6b6878; }
+.debug-panel .log-line.ok { color: #22c55e; }
+.debug-panel .log-line.err { color: #ef4444; }
+.debug-panel .log-line.info { color: var(--accent-light); }
+
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+</style>
+</head>
+<body>
+<div class="bg-glow"></div>
+<div class="noise-overlay"></div>
+<div class="toast-container" id="toastContainer"></div>
+
+<div class="relative z-10 min-h-screen">
+    <header class="px-6 py-6 md:px-12 md:py-8">
+        <div class="max-w-5xl mx-auto flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background: linear-gradient(135deg, var(--accent), #c07820);">
+                    <i class="fa-brands fa-apple text-lg" style="color: #0a0a0f;"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold leading-tight">ICNS Converter</h1>
+                    <p class="text-xs" style="color: var(--muted);">Image to macOS icon</p>
+                </div>
+            </div>
+            <button class="text-xs flex items-center gap-1.5 px-3 py-2 rounded-lg transition-colors" style="color: var(--muted); background: var(--card); border: 1px solid var(--border);" onclick="toggleDebug()" onmouseover="this.style.borderColor='rgba(212,148,58,0.3)'" onmouseout="this.style.borderColor='var(--border)'">
+                <i class="fa-solid fa-bug text-[10px]"></i>
+                Debug Log
+            </button>
+        </div>
+    </header>
+
+    <main class="px-6 md:px-12 pb-20">
+        <div class="max-w-5xl mx-auto space-y-8">
+
+            <section class="text-center pt-4 pb-2 reveal" id="heroText">
+                <h2 class="text-3xl md:text-5xl font-black tracking-tight leading-tight">
+                    Convert any image to<br>
+                    <span style="background: linear-gradient(135deg, var(--accent-light), var(--accent)); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">macOS .icns</span> format
+                </h2>
+                <p class="mt-4 text-sm md:text-base max-w-xl mx-auto" style="color: var(--muted);">
+                    Drop a PNG, JPEG, WebP, or SVG.
+                </p>
+                <p class="mt-4 text-sm md:text-base max-w-xl mx-auto" style="color: var(--muted);">
+                    This will Generates a valid ICNS file, delivered as a ZIP.
+                </p>
+            </section>
+
+            <section class="flex flex-wrap justify-center gap-3 reveal" id="stepsBar">
+                <div class="step-indicator active" id="step1">
+                    <i class="fa-solid fa-1 text-[10px] font-bold"></i>
+                    <span>Drop image</span>
+                </div>
+                <i class="fa-solid fa-chevron-right text-[10px] self-center" style="color:var(--border)"></i>
+                <div class="step-indicator" id="step2">
+                    <i class="fa-solid fa-2 text-[10px] font-bold"></i>
+                    <span>Preview sizes</span>
+                </div>
+                <i class="fa-solid fa-chevron-right text-[10px] self-center" style="color:var(--border)"></i>
+                <div class="step-indicator" id="step3">
+                    <i class="fa-solid fa-3 text-[10px] font-bold"></i>
+                    <span>Download ZIP</span>
+                </div>
+            </section>
+
+            <section class="reveal" id="dropSection">
+                <div class="drop-zone p-8 md:p-12 text-center" id="dropZone" role="button" tabindex="0" aria-label="Drop an image file here or click to browse">
+                    <div id="dropContent">
+                        <div class="w-16 h-16 rounded-2xl mx-auto mb-5 flex items-center justify-center" style="background: rgba(212,148,58,0.08); border: 1px solid rgba(212,148,58,0.12);">
+                            <i class="fa-solid fa-cloud-arrow-up text-2xl" style="color: var(--accent);"></i>
+                        </div>
+                        <p class="text-base font-semibold mb-1">Drop your image here</p>
+                        <p class="text-sm" style="color: var(--muted);">or click to browse — PNG, JPEG, WebP, SVG supported</p>
+                    </div>
+                    <div id="previewContent" class="hidden">
+                        <div class="flex flex-col md:flex-row items-center gap-6">
+                            <div class="w-28 h-28 rounded-xl overflow-hidden flex-shrink-0" style="background: repeating-conic-gradient(#1a1a22 0% 25%, #14141c 0% 50%) 0 0 / 10px 10px;">
+                                <img id="previewImg" class="w-full h-full object-contain" alt="Preview">
+                            </div>
+                            <div class="text-left flex-1 min-w-0">
+                                <p class="text-sm font-semibold truncate" id="fileName">image.png</p>
+                                <div class="flex flex-wrap gap-2 mt-2" id="fileInfoBadges"></div>
+                            </div>
+                            <button class="btn-secondary text-sm px-4 py-2.5 flex-shrink-0" id="removeBtn" onclick="event.stopPropagation(); removeImage();">
+                                <i class="fa-solid fa-xmark mr-1.5"></i> Remove
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <input type="file" id="fileInput" accept="image/*" class="hidden" aria-hidden="true">
+            </section>
+
+            <section class="reveal hidden" id="sizesSection">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-sm font-bold uppercase tracking-widest" style="color: var(--muted);">Generated Icon Sizes</h3>
+                    <span class="mono text-xs" style="color: var(--muted);">10 sizes</span>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3" id="sizesGrid"></div>
+            </section>
+
+            <section class="reveal hidden" id="convertSection">
+                <div class="flex flex-col sm:flex-row items-center gap-4 justify-center">
+                    <button class="btn-primary w-full sm:w-auto" id="convertBtn" onclick="convertAndDownload()">
+                        <i class="fa-solid fa-file-zipper mr-2"></i>
+                        Download .icns (ZIP)
+                    </button>
+                    <button class="btn-secondary w-full sm:w-auto" onclick="removeImage()">
+                        <i class="fa-solid fa-arrow-rotate-left mr-2"></i>
+                        Choose Different Image
+                    </button>
+                </div>
+                <div class="progress-bar hidden" id="progressBar">
+                    <div class="fill" id="progressFill"></div>
+                </div>
+                <p class="text-center text-xs mt-3" style="color: var(--muted);" id="convertInfo"></p>
+            </section>
+
+            <!-- Debug log panel (hidden by default) -->
+            <section class="hidden" id="debugSection">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-xs font-bold uppercase tracking-widest" style="color: var(--muted);">Debug Log</h3>
+                    <button class="text-xs px-2 py-1 rounded" style="color:var(--muted); background:var(--card); border:1px solid var(--border);" onclick="clearDebug()">Clear</button>
+                </div>
+                <div class="debug-panel mono" id="debugPanel"></div>
+            </section>
+
+            <section class="reveal" id="infoSection">
+                <div class="rounded-2xl p-6 md:p-8" style="background: var(--card); border: 1px solid var(--border);">
+                    <h3 class="text-base font-bold mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-microchip text-sm" style="color: var(--accent);"></i>
+                        How this works
+                    </h3>
+                    <div class="grid md:grid-cols-3 gap-6 text-sm" style="color: var(--muted);">
+                        <div>
+                            <p class="font-semibold mb-1.5" style="color: var(--fg);">Multi-resolution bundle</p>
+                            <p class="leading-relaxed">An ICNS file packages 10 image sizes into one container. macOS picks the right size for the Dock, Finder, Launchpad, or Spotlight.</p>
+                        </div>
+                        <div>
+                            <p class="font-semibold mb-1.5" style="color: var(--fg);">Delivered as ZIP</p>
+                            <p class="leading-relaxed">Browsers block direct .icns downloads, so the file is wrapped in a ZIP archive. On macOS, double-click to extract the .icns file.</p>
+                        </div>
+                        <div>
+                            <p class="font-semibold mb-1.5" style="color: var(--fg);">100% browser-side</p>
+                            <p class="leading-relaxed">Your image never leaves your machine. All rendering and binary assembly happens locally using the Canvas API.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <footer class="px-6 md:px-12 py-6 text-center" style="color: var(--muted);">
+        <p class="text-xs">All processing happens locally in your browser. No data is uploaded.</p>
+    </footer>
+</div>
+
+<script>
+// ==========================================
+// Debug Logger
+// ==========================================
+const debugPanel = document.getElementById('debugPanel');
+const debugSection = document.getElementById('debugSection');
+let debugVisible = false;
+
+function log(msg, type = '') {
+    const line = document.createElement('div');
+    line.className = 'log-line ' + type;
+    const ts = new Date().toLocaleTimeString('en', {hour12:false, hour:'2-digit', minute:'2-digit', second:'2-digit'});
+    line.textContent = `[${ts}] ${msg}`;
+    debugPanel.appendChild(line);
+    debugPanel.scrollTop = debugPanel.scrollHeight;
+    console.log(`[ICNS] ${msg}`);
+}
+function toggleDebug() {
+    debugVisible = !debugVisible;
+    debugSection.classList.toggle('hidden', !debugVisible);
+}
+function clearDebug() {
+    debugPanel.innerHTML = '';
+}
+
+log('Page loaded. UserAgent: ' + navigator.userAgent, 'info');
+log('CompressionStream support: ' + (typeof CompressionStream !== 'undefined'), typeof CompressionStream !== 'undefined' ? 'ok' : 'err');
+
+// ==========================================
+// ICNS Icon Type Definitions
+// ==========================================
+const ICON_TYPES = [
+    { type: 'icp4', size: 16,   label: '16px' },
+    { type: 'icp5', size: 32,   label: '32px' },
+    { type: 'icp6', size: 64,   label: '64px' },
+    { type: 'ic07', size: 128,  label: '128px' },
+    { type: 'ic08', size: 256,  label: '256px' },
+    { type: 'ic09', size: 512,  label: '512px' },
+    { type: 'ic10', size: 1024, label: '1024px' },
+    { type: 'ic11', size: 32,   label: '32px @2x' },
+    { type: 'ic12', size: 64,   label: '64px @2x' },
+    { type: 'ic13', size: 256,  label: '256px @2x' },
+];
+
+// ==========================================
+// State
+// ==========================================
+let currentFile = null;
+let currentImage = null;
+const MAX_SOURCE_DIM = 2048;
+
+// ==========================================
+// DOM References
+// ==========================================
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const dropContent = document.getElementById('dropContent');
+const previewContent = document.getElementById('previewContent');
+const previewImg = document.getElementById('previewImg');
+const fileNameEl = document.getElementById('fileName');
+const fileInfoBadges = document.getElementById('fileInfoBadges');
+const sizesSection = document.getElementById('sizesSection');
+const sizesGrid = document.getElementById('sizesGrid');
+const convertSection = document.getElementById('convertSection');
+const convertBtn = document.getElementById('convertBtn');
+const progressBar = document.getElementById('progressBar');
+const progressFill = document.getElementById('progressFill');
+const convertInfo = document.getElementById('convertInfo');
+const step1 = document.getElementById('step1');
+const step2 = document.getElementById('step2');
+const step3 = document.getElementById('step3');
+
+// ==========================================
+// Toast Notifications
+// ==========================================
+function showToast(message, type = 'success') {
+    const container = document.getElementById('toastContainer');
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    const icon = type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check';
+    toast.innerHTML = `<i class="fa-solid ${icon} toast-icon"></i><span>${message}</span>`;
+    container.appendChild(toast);
+    requestAnimationFrame(() => { toast.classList.add('show'); });
+    setTimeout(() => {
+        toast.classList.remove('show');
+        setTimeout(() => toast.remove(), 400);
+    }, 4000);
+}
+
+// ==========================================
+// Step indicator updates
+// ==========================================
+function setStep(n) {
+    [step1, step2, step3].forEach((s, i) => {
+        s.classList.remove('active', 'done');
+        if (i + 1 < n) s.classList.add('done');
+        else if (i + 1 === n) s.classList.add('active');
+    });
+}
+
+// ==========================================
+// Drag & Drop + File Input
+// ==========================================
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
+});
+dropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropZone.classList.add('drag-over');
+});
+dropZone.addEventListener('dragleave', () => {
+    dropZone.classList.remove('drag-over');
+});
+dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file) handleFile(file);
+});
+fileInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (file) handleFile(file);
+});
+
+// ==========================================
+// File Handling
+// ==========================================
+function handleFile(file) {
+    log(`File selected: "${file.name}" (${file.size} bytes, type: ${file.type})`, 'info');
+
+    if (!file.type.startsWith('image/')) {
+        showToast('Please select a valid image file.', 'error');
+        log('Rejected: not an image type', 'err');
+        return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+        showToast('File is too large. Maximum 50MB.', 'error');
+        log('Rejected: file too large', 'err');
+        return;
+    }
+
+    currentFile = file;
+    const url = URL.createObjectURL(file);
+    log(`Created blob URL: ${url.substring(0, 60)}...`);
+
+    const img = new Image();
+    img.onload = () => {
+        currentImage = img;
+        log(`Image loaded: ${img.naturalWidth}x${img.naturalHeight}`, 'ok');
+        showPreview(file, img);
+        generateSizePreviews(img);
+        showSections();
+        setStep(2);
+        showToast(`Loaded "${file.name}" successfully.`);
+    };
+    img.onerror = () => {
+        showToast('Failed to load image. File may be corrupted.', 'error');
+        log('Image onload error', 'err');
+        URL.revokeObjectURL(url);
+    };
+    img.src = url;
+}
+
+function showPreview(file, img) {
+    dropZone.classList.add('has-image');
+    dropContent.classList.add('hidden');
+    previewContent.classList.remove('hidden');
+    previewImg.src = img.src;
+    fileNameEl.textContent = file.name;
+
+    const sizeStr = file.size > 1024 * 1024
+        ? (file.size / (1024 * 1024)).toFixed(1) + ' MB'
+        : (file.size / 1024).toFixed(1) + ' KB';
+    const ext = file.name.split('.').pop().toUpperCase();
+    fileInfoBadges.innerHTML = `
+        <span class="info-badge"><i class="fa-solid fa-expand text-[10px]"></i>${img.naturalWidth} x ${img.naturalHeight}</span>
+        <span class="info-badge"><i class="fa-solid fa-file text-[10px]"></i>${sizeStr}</span>
+        <span class="info-badge"><i class="fa-solid fa-image text-[10px]"></i>${ext}</span>
+    `;
+}
+
+function removeImage() {
+    if (currentImage && currentImage.src.startsWith('blob:')) {
+        URL.revokeObjectURL(currentImage.src);
+    }
+    currentFile = null;
+    currentImage = null;
+    fileInput.value = '';
+    dropZone.classList.remove('has-image');
+    dropContent.classList.remove('hidden');
+    previewContent.classList.add('hidden');
+    sizesSection.classList.add('hidden');
+    convertSection.classList.add('hidden');
+    sizesGrid.innerHTML = '';
+    progressBar.classList.add('hidden');
+    progressFill.style.width = '0%';
+    convertInfo.textContent = '';
+    setStep(1);
+    log('Image removed', 'info');
+}
+
+function showSections() {
+    sizesSection.classList.remove('hidden');
+    convertSection.classList.remove('hidden');
+    requestAnimationFrame(() => {
+        sizesSection.classList.add('visible');
+        convertSection.classList.add('visible');
+    });
+}
+
+// ==========================================
+// Generate Size Previews
+// ==========================================
+function generateSizePreviews(img) {
+    sizesGrid.innerHTML = '';
+    ICON_TYPES.forEach((iconType) => {
+        const card = document.createElement('div');
+        card.className = 'size-card';
+
+        const displaySize = Math.min(iconType.size, 80);
+        const canvas = document.createElement('canvas');
+        canvas.width = displaySize;
+        canvas.height = displaySize;
+        canvas.className = 'preview-canvas w-full aspect-square';
+        canvas.style.width = '100%';
+        canvas.style.height = 'auto';
+
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, displaySize, displaySize);
+
+        const label = document.createElement('div');
+        label.className = 'flex items-center justify-between mt-2';
+        label.innerHTML = `
+            <span class="mono text-xs font-medium" style="color: var(--fg);">${iconType.label}</span>
+            <span class="mono text-[10px]" style="color: var(--muted);">${iconType.type}</span>
+        `;
+
+        card.appendChild(canvas);
+        card.appendChild(label);
+        sizesGrid.appendChild(card);
+    });
+}
+
+// ==========================================
+// CRC-32
+// ==========================================
+const crc32Table = (() => {
+    const table = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let j = 0; j < 8; j++) {
+            c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        }
+        table[i] = c;
+    }
+    return table;
+})();
+
+function crc32(data) {
+    let crc = 0xFFFFFFFF;
+    for (let i = 0; i < data.length; i++) {
+        crc = crc32Table[(crc ^ data[i]) & 0xFF] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+// ==========================================
+// Uint8Array to Base64 (no blob, no FileReader)
+// ==========================================
+function uint8ToBase64(bytes) {
+    let binary = '';
+    const chunkSize = 8192;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+        const chunk = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+        binary += String.fromCharCode.apply(null, chunk);
+    }
+    return btoa(binary);
+}
+
+// ==========================================
+// Build ZIP using STORE method
+// ==========================================
+function buildZip(icnsData, icnsFilename) {
+    log(`Building ZIP for "${icnsFilename}", icns size: ${icnsData.length} bytes`, 'info');
+
+    const fnameBytes = new TextEncoder().encode(icnsFilename);
+    const crc = crc32(icnsData);
+    log(`CRC-32: 0x${crc.toString(16).padStart(8, '0')}`);
+
+    // Local file header
+    const localHeader = new Uint8Array(30 + fnameBytes.length);
+    const lhView = new DataView(localHeader.buffer);
+    lhView.setUint32(0, 0x04034B50, true);       // Signature
+    lhView.setUint16(4, 20, true);                 // Version needed
+    lhView.setUint16(6, 0, true);                  // Flags
+    lhView.setUint16(8, 0, true);                  // Compression: STORE
+    lhView.setUint16(10, 0, true);                 // Mod time
+    lhView.setUint16(12, 0, true);                 // Mod date
+    lhView.setUint32(14, crc, true);               // CRC-32
+    lhView.setUint32(18, icnsData.length, true);   // Compressed size
+    lhView.setUint32(22, icnsData.length, true);   // Uncompressed size
+    lhView.setUint16(26, fnameBytes.length, true);  // Filename length
+    lhView.setUint16(28, 0, true);                 // Extra field length
+    localHeader.set(fnameBytes, 30);
+
+    // Central directory header
+    const centralHeader = new Uint8Array(46 + fnameBytes.length);
+    const chView = new DataView(centralHeader.buffer);
+    chView.setUint32(0, 0x02014B50, true);        // Signature
+    chView.setUint16(4, 20, true);                 // Version made by
+    chView.setUint16(6, 20, true);                 // Version needed
+    chView.setUint16(8, 0, true);                  // Flags
+    chView.setUint16(10, 0, true);                 // Compression: STORE
+    chView.setUint16(12, 0, true);                 // Mod time
+    chView.setUint16(14, 0, true);                 // Mod date
+    chView.setUint32(16, crc, true);               // CRC-32
+    chView.setUint32(20, icnsData.length, true);   // Compressed size
+    chView.setUint32(24, icnsData.length, true);   // Uncompressed size
+    chView.setUint16(28, fnameBytes.length, true);  // Filename length
+    chView.setUint16(30, 0, true);                 // Extra field length
+    chView.setUint16(32, 0, true);                 // Comment length
+    chView.setUint16(34, 0, true);                 // Disk number
+    chView.setUint16(36, 0, true);                 // Internal attributes
+    chView.setUint32(38, 0, true);                 // External attributes
+    chView.setUint32(42, 0, true);                 // Local header offset
+    centralHeader.set(fnameBytes, 46);
+
+    // End of central directory
+    const eocd = new Uint8Array(22);
+    const eocdView = new DataView(eocd.buffer);
+    const cdOffset = localHeader.length + icnsData.length;
+    eocdView.setUint32(0, 0x06054B50, true);      // Signature
+    eocdView.setUint16(4, 0, true);                // Disk number
+    eocdView.setUint16(6, 0, true);                // Disk with central dir
+    eocdView.setUint16(8, 1, true);                // Entries on this disk
+    eocdView.setUint16(10, 1, true);               // Total entries
+    eocdView.setUint32(12, centralHeader.length, true); // Central dir size
+    eocdView.setUint32(16, cdOffset, true);        // Central dir offset
+    eocdView.setUint16(20, 0, true);               // Comment length
+
+    // Verify signatures
+    const lhSig = lhView.getUint32(0, true);
+    const chSig = chView.getUint32(0, true);
+    const eocdSig = eocdView.getUint32(0, true);
+    log(`Local header sig: 0x${lhSig.toString(16)} (expect 0x4034b50)`, lhSig === 0x04034B50 ? 'ok' : 'err');
+    log(`Central dir sig: 0x${chSig.toString(16)} (expect 0x2014b50)`, chSig === 0x02014B50 ? 'ok' : 'err');
+    log(`EOCD sig: 0x${eocdSig.toString(16)} (expect 0x6054b50)`, eocdSig === 0x06054B50 ? 'ok' : 'err');
+
+    // Concatenate
+    const totalSize = localHeader.length + icnsData.length + centralHeader.length + eocd.length;
+    log(`ZIP total size: ${totalSize} bytes`);
+    const zipData = new Uint8Array(totalSize);
+    let off = 0;
+    zipData.set(localHeader, off); off += localHeader.length;
+    zipData.set(icnsData, off); off += icnsData.length;
+    zipData.set(centralHeader, off); off += centralHeader.length;
+    zipData.set(eocd, off);
+
+    return zipData;
+}
+
+// ==========================================
+// ICNS Binary Builder
+// ==========================================
+function buildICNS(entries) {
+    const headerSize = 8;
+    const entryOverhead = 8;
+    let totalSize = headerSize;
+    for (const entry of entries) {
+        totalSize += entryOverhead + entry.data.byteLength;
+    }
+
+    const buffer = new ArrayBuffer(totalSize);
+    const view = new DataView(buffer);
+    const bytes = new Uint8Array(buffer);
+
+    view.setUint32(0, 0x69636E73, false); // 'icns'
+    view.setUint32(4, totalSize, false);
+
+    let offset = 8;
+    for (const entry of entries) {
+        for (let i = 0; i < 4; i++) {
+            bytes[offset + i] = entry.type.charCodeAt(i);
+        }
+        const entrySize = entryOverhead + entry.data.byteLength;
+        view.setUint32(offset + 4, entrySize, false);
+        bytes.set(entry.data, offset + 8);
+        offset += entrySize;
+    }
+
+    // Verify magic
+    const magic = view.getUint32(0, false);
+    log(`ICNS magic: 0x${magic.toString(16)} (expect 0x69636e73)`, magic === 0x69636E73 ? 'ok' : 'err');
+    log(`ICNS total size: ${totalSize} bytes`, 'ok');
+
+    return new Uint8Array(buffer);
+}
+
+// ==========================================
+// Render image to PNG blob at given size
+// ==========================================
+function renderToPNG(img, size) {
+    return new Promise((resolve, reject) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+
+        if (img.naturalWidth > MAX_SOURCE_DIM || img.naturalHeight > MAX_SOURCE_DIM) {
+            const scale = Math.min(MAX_SOURCE_DIM / img.naturalWidth, MAX_SOURCE_DIM / img.naturalHeight);
+            const midW = Math.round(img.naturalWidth * scale);
+            const midH = Math.round(img.naturalHeight * scale);
+            const midCanvas = document.createElement('canvas');
+            midCanvas.width = midW;
+            midCanvas.height = midH;
+            const midCtx = midCanvas.getContext('2d');
+            midCtx.imageSmoothingEnabled = true;
+            midCtx.imageSmoothingQuality = 'high';
+            midCtx.drawImage(img, 0, 0, midW, midH);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(midCanvas, 0, 0, size, size);
+        } else {
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(img, 0, 0, size, size);
+        }
+
+        canvas.toBlob((blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error('Canvas toBlob failed for size ' + size));
+        }, 'image/png');
+    });
+}
+
+// ==========================================
+// Download helper — tries data: URI first,
+// falls back to blob URL
+// ==========================================
+function triggerDownload(dataUint8, filename) {
+    const base64 = uint8ToBase64(dataUint8);
+    const dataUri = `data:application/zip;base64,${base64}`;
+    log(`Data URI created, length: ${dataUri.length} chars`, 'info');
+
+    const a = document.createElement('a');
+    a.href = dataUri;
+    a.download = filename;
+    a.style.position = 'fixed';
+    a.style.left = '-9999px';
+    a.style.top = '-9999px';
+    document.body.appendChild(a);
+
+    log(`Calling a.click() for "${filename}"...`, 'info');
+    a.click();
+
+    // Keep the element alive for a few seconds
+    setTimeout(() => {
+        try { document.body.removeChild(a); } catch(e) {}
+        log(`Download element cleaned up`, 'info');
+    }, 5000);
+}
+
+// ==========================================
+// Main Convert & Download
+// ==========================================
+async function convertAndDownload() {
+    if (!currentImage) {
+        showToast('No image loaded.', 'error');
+        return;
+    }
+
+    convertBtn.disabled = true;
+    convertBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i> Generating...';
+    progressBar.classList.remove('hidden');
+    progressFill.style.width = '0%';
+    convertInfo.textContent = 'Rendering icon sizes...';
+    setStep(3);
+
+    try {
+        // Phase 1: Render all 10 PNG sizes
+        log('--- Starting conversion ---', 'info');
+        const entries = [];
+        for (let i = 0; i < ICON_TYPES.length; i++) {
+            const iconType = ICON_TYPES[i];
+            const pngBlob = await renderToPNG(currentImage, iconType.size);
+            const buffer = await pngBlob.arrayBuffer();
+            entries.push({
+                type: iconType.type,
+                data: new Uint8Array(buffer),
+            });
+            log(`Rendered ${iconType.type} (${iconType.size}px): ${buffer.byteLength} bytes`, 'ok');
+            const pct = Math.round(((i + 1) / ICON_TYPES.length) * 55);
+            progressFill.style.width = pct + '%';
+            await new Promise(r => setTimeout(r, 10));
+        }
+
+        // Phase 2: Assemble ICNS binary
+        convertInfo.textContent = 'Assembling ICNS binary...';
+        await new Promise(r => setTimeout(r, 20));
+        const icnsData = buildICNS(entries);
+        progressFill.style.width = '70%';
+
+        // Phase 3: Build ZIP
+        convertInfo.textContent = 'Creating ZIP archive...';
+        await new Promise(r => setTimeout(r, 20));
+        const baseName = currentFile.name.replace(/\.[^.]+$/, '');
+        const icnsFilename = baseName + '.icns';
+        const zipData = buildZip(icnsData, icnsFilename);
+        progressFill.style.width = '85%';
+
+        // Phase 4: Download via data: URI
+        convertInfo.textContent = 'Initiating download...';
+        await new Promise(r => setTimeout(r, 30));
+
+        const zipFilename = baseName + '.icns.zip';
+        triggerDownload(zipData, zipFilename);
+
+        progressFill.style.width = '100%';
+        const icnsMB = (icnsData.length / (1024 * 1024)).toFixed(2);
+        const zipMB = (zipData.length / (1024 * 1024)).toFixed(2);
+        convertInfo.textContent = `ICNS: ${icnsMB} MB — ZIP: ${zipMB} MB — ${entries.length} icon sizes. Check your Downloads folder.`;
+        log(`Conversion complete. ICNS: ${icnsMB} MB, ZIP: ${zipMB} MB`, 'ok');
+        showToast(`Downloading ${zipFilename} (${zipMB} MB)`);
+
+    } catch (err) {
+        console.error(err);
+        log(`ERROR: ${err.message}`, 'err');
+        if (err.stack) log(err.stack, 'err');
+        showToast('Conversion failed: ' + err.message, 'error');
+        convertInfo.textContent = '';
+    } finally {
+        convertBtn.disabled = false;
+        convertBtn.innerHTML = '<i class="fa-solid fa-file-zipper mr-2"></i> Download .icns (ZIP)';
+        setTimeout(() => { progressBar.classList.add('hidden'); }, 2000);
+    }
+}
+
+// ==========================================
+// Scroll Reveal
+// ==========================================
+const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+        if (entry.isIntersecting) entry.target.classList.add('visible');
+    });
+}, { threshold: 0.1 });
+document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+// ==========================================
+// Floating Particles
+// ==========================================
+(function createParticles() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (let i = 0; i < 12; i++) {
+        const p = document.createElement('div');
+        p.className = 'particle';
+        p.style.left = Math.random() * 100 + '%';
+        p.style.bottom = '-10px';
+        const sz = (1 + Math.random() * 2) + 'px';
+        p.style.width = sz;
+        p.style.height = sz;
+        p.style.animationDuration = (15 + Math.random() * 25) + 's';
+        p.style.animationDelay = (Math.random() * 20) + 's';
+        document.body.appendChild(p);
+    }
+})();
+
+// Prevent accidental page-level drops
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', (e) => e.preventDefault());
+</script>
+</body>
+</html>
