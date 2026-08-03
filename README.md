@@ -2,5 +2,6 @@
 # ICNS Converter
 - Convert any image to macOS .icns format
 ## ICNS-Converter ➢ [ICNS-Converter](https://chris1111.github.io/ICNS-Converter/)
-- HTML Page Create from [Z-AI](https://z.ai/chat)
+
+- HTML Page Create with help of [Z-AI](https://z.ai)
 
